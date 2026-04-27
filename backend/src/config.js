@@ -10,7 +10,7 @@ dotenv.config({ path: path.join(__dirname, "../.env") });
 
 
 export const config = {
-  port: Number(process.env.API_PORT ?? 8787),
+  port: Number(process.env.PORT ?? process.env.API_PORT ?? 8787),
   model: process.env.GEMINI_MODEL ?? "gemini-2.5-flash",
   analysisTimeoutMs: Number(process.env.ANALYSIS_TIMEOUT_MS ?? 12000),
   geminiApiKey: process.env.GEMINI_API_KEY ?? "",
