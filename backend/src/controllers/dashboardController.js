@@ -245,7 +245,7 @@ export async function getLeaderboard(request, response, next) {
     const userRank = leaderboard.findIndex(u => u.userId.toString() === currentUserId.toString()) + 1;
 
     response.json({
-      leaderboard: leaderboard.slice(0, 10),
+      leaderboard: leaderboard.slice(0, 50),
       userRank: userRank > 0 ? userRank : null,
       currentUserStats: leaderboard.find(u => u.userId.toString() === currentUserId.toString()) || null
     });

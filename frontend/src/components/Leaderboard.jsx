@@ -90,10 +90,10 @@ export default function Leaderboard() {
             </div>
           )}
 
-          <div className="overflow-hidden rounded-2xl border border-white/5 bg-white/5">
+          <div className="overflow-y-auto max-h-[420px] rounded-2xl border border-white/5 bg-white/5 custom-scrollbar">
             <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-white/10 bg-white/5">
+              <thead className="sticky top-0 z-10 bg-[#0f172a] shadow-md">
+                <tr className="border-b border-white/10">
                   <th className="px-6 py-4 text-xs font-bold text-slate-400 uppercase tracking-widest">Rank</th>
                   <th className="px-6 py-4 text-xs font-bold text-slate-400 uppercase tracking-widest">User</th>
                   <th className="px-6 py-4 text-xs font-bold text-slate-400 uppercase tracking-widest text-center">Score</th>
