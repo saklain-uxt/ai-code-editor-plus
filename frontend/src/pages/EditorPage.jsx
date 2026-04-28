@@ -428,7 +428,7 @@ export default function EditorPage() {
 
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#050b16] text-white">
+    <main className="relative min-h-screen overflow-y-auto bg-[#050b16] text-white">
       <div className="pointer-events-none absolute inset-0">
         <div className="absolute left-[-10%] top-[-10%] h-80 w-80 rounded-full bg-cyan-400/15 blur-3xl sm:h-[28rem] sm:w-[28rem]" />
         <div className="absolute bottom-[-16%] right-[-8%] h-80 w-80 rounded-full bg-emerald-400/12 blur-3xl sm:h-[30rem] sm:w-[30rem]" />
@@ -440,9 +440,7 @@ export default function EditorPage() {
         <header className="rounded-[2rem] border border-white/10 bg-slate-950/70 px-5 py-4 shadow-[0_25px_70px_rgba(2,6,23,0.4)] backdrop-blur-xl sm:px-6">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
             <div className="flex items-start gap-4">
-              <div className="flex h-14 w-14 items-center justify-center rounded-3xl bg-gradient-to-br from-cyan-300 to-emerald-300 text-lg font-black text-slate-950 shadow-lg shadow-cyan-950/30">
-                AC
-              </div>
+              <img src="/logo.png" alt="AI Code Editor Plus" className="h-14 w-14 rounded-3xl shadow-lg shadow-cyan-950/30" />
               <div>
                 <p className="text-sm font-semibold uppercase tracking-[0.3em] text-cyan-200">Workspace / Editor</p>
                 <h1 className="mt-2 font-['Space_Grotesk'] text-3xl font-bold tracking-tight text-white sm:text-4xl">

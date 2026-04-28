@@ -20,6 +20,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { fetchDashboardStats } from '../lib/dashboardApi';
+import Leaderboard from '../components/Leaderboard';
 
 const COLORS = ['#00f2fe', '#f7f7f7', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
 
@@ -123,9 +124,7 @@ export default function DashboardPage() {
         {/* Header */}
         <header className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between mb-10">
           <div className="flex items-center gap-5">
-            <div className="flex h-16 w-16 items-center justify-center rounded-[1.5rem] bg-gradient-to-br from-cyan-400 to-emerald-400 shadow-lg shadow-cyan-500/20">
-              <LayoutDashboard className="h-8 w-8 text-slate-950" />
-            </div>
+            <img src="/logo.png" alt="AI Code Editor Plus" className="h-16 w-16 rounded-[1.5rem] shadow-lg shadow-cyan-500/20" />
             <div>
               <h1 className="text-3xl font-bold tracking-tight font-['Space_Grotesk'] text-white">
                 Welcome back, {user?.username || 'Developer'}
@@ -311,6 +310,10 @@ export default function DashboardPage() {
                   </button>
                 </div>
               </div>
+            </div>
+
+            <div className="mt-10">
+              <Leaderboard />
             </div>
           </>
         )}

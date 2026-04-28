@@ -49,9 +49,7 @@ export default function AuthLayout({
 
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-300 to-emerald-300 text-base font-black text-slate-950 shadow-lg shadow-cyan-900/30">
-                  AC
-                </div>
+                <img src="/logo.png" alt="AI Code Editor Plus" className="h-12 w-12 rounded-2xl shadow-lg shadow-cyan-900/30" />
                 <div>
                   <p className="font-['Space_Grotesk'] text-lg font-bold tracking-tight text-white">AI Coder Editor</p>
                   <p className="text-sm text-slate-300">Code faster with live diagnostics and guided fixes</p>

@@ -60,3 +60,13 @@ export async function runEditorCode({ code, language, filename, signal }) {
 
   return readResponse(response);
 }
+
+export async function fetchLeaderboard(signal) {
+  const response = await fetch("/api/dashboard/leaderboard", {
+    method: "GET",
+    headers: authHeaders(),
+    signal,
+  });
+
+  return readResponse(response);
+}

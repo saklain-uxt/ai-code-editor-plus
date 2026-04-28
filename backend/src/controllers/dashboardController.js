@@ -141,6 +141,119 @@ export async function getActivityDetails(request, response, next) {
   }
 }
 
+export async function getLeaderboard(request, response, next) {
+  try {
+    const currentUserId = new mongoose.Types.ObjectId(request.userId);
+
+    const leaderboard = await Activity.aggregate([
+      {
+        $group: {
+          _id: "$userId",
+          totalRuns: {
+            $sum: { $cond: [{ $eq: ["$type", "run"] }, 1, 0] },
+          },
+          successRuns: {
+            $sum: {
+              $cond: [{ $and: [{ $eq: ["$type", "run"] }, { $eq: ["$status", "success"] }] }, 1, 0],
+            },
+          },
+          runErrors: {
+            $sum: {
+              $cond: [{ $and: [{ $eq: ["$type", "run"] }, { $eq: ["$status", "error"] }] }, 1, 0],
+            },
+          },
+          analysisErrors: {
+            $sum: { $cond: [{ $eq: ["$type", "analyze"] }, "$errorCount", 0] },
+          },
+          errorsFixed: {
+            $sum: { $cond: [{ $eq: ["$type", "analyze"] }, 1, 0] },
+          },
+        },
+      },
+      {
+        $project: {
+          userId: "$_id",
+          totalRuns: 1,
+          successRuns: 1,
+          errorsFixed: 1,
+          totalErrors: { $add: ["$runErrors", "$analysisErrors"] },
+          successRate: {
+            $cond: [
+              { $gt: ["$totalRuns", 0] },
+              { $multiply: [{ $divide: ["$successRuns", "$totalRuns"] }, 100] },
+              0,
+            ],
+          },
+        },
+      },
+      {
+        $project: {
+          userId: 1,
+          totalRuns: 1,
+          successRuns: 1,
+          errorsFixed: 1,
+          totalErrors: 1,
+          successRate: { $round: ["$successRate", 0] },
+          score: {
+            $round: [
+              {
+                $add: [
+                  {
+                    $subtract: [
+                      {
+                        $multiply: [
+                          "$successRate",
+                          { $ln: { $add: [1, "$totalRuns"] } }
+                        ]
+                      },
+                      "$totalErrors"
+                    ]
+                  },
+                  { $multiply: ["$errorsFixed", 2] }
+                ]
+              },
+              1
+            ]
+          }
+        }
+      },
+      { $sort: { score: -1, successRate: -1 } },
+      {
+        $lookup: {
+          from: "users",
+          localField: "userId",
+          foreignField: "_id",
+          as: "userDetails",
+        },
+      },
+      { $unwind: "$userDetails" },
+      {
+        $project: {
+          _id: 0,
+          userId: 1,
+          username: "$userDetails.username",
+          successRate: 1,
+          totalRuns: 1,
+          totalErrors: 1,
+          errorsFixed: 1,
+          score: 1,
+        },
+      },
+    ]);
+
+    // Find current user's rank
+    const userRank = leaderboard.findIndex(u => u.userId.toString() === currentUserId.toString()) + 1;
+
+    response.json({
+      leaderboard: leaderboard.slice(0, 10),
+      userRank: userRank > 0 ? userRank : null,
+      currentUserStats: leaderboard.find(u => u.userId.toString() === currentUserId.toString()) || null
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 function formatTimeAgo(date) {
   const seconds = Math.floor((new Date() - new Date(date)) / 1000);
   if (seconds < 60) return "Just now";
