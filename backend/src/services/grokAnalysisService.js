@@ -34,6 +34,44 @@ export function isGrokConfigured() {
   return Boolean(config.xaiApiKey && config.xaiApiKey !== "your_xai_api_key_here");
 }
 
+function formatXaiError(error, fallbackMessage) {
+  const responseData = error?.response?.data;
+  const responseMessage =
+    responseData?.error?.message ||
+    responseData?.error ||
+    responseData?.message ||
+    responseData?.detail ||
+    "";
+
+  if (error?.response?.status === 401) {
+    return "The AI service rejected the configured XAI API key.";
+  }
+
+  if (error?.response?.status === 429) {
+    return "The AI service rate limit or quota was reached. Please try again shortly.";
+  }
+
+  if (error?.response?.status === 400) {
+    return responseMessage
+      ? `The AI service rejected this request: ${responseMessage}`
+      : "The AI service rejected this request. Check the selected model and request payload.";
+  }
+
+  if (error?.code === "ECONNABORTED") {
+    return "The AI service took too long to respond.";
+  }
+
+  if (error?.request && !error?.response) {
+    return "The backend could not reach the AI service. Check network access from the backend server.";
+  }
+
+  if (responseMessage) {
+    return `${fallbackMessage} ${responseMessage}`.trim();
+  }
+
+  return fallbackMessage;
+}
+
 async function callGrok(systemInstruction, prompt, jsonMode = false) {
   const headers = {
     "Authorization": `Bearer ${config.xaiApiKey}`,
@@ -195,6 +233,7 @@ ${activityContext}`;
 export async function chatWithGrok({ message, code, language, filename, history }) {
   if (!isGrokConfigured()) {
     return {
+      status: "unavailable",
       text: "AI Chat is disabled until a Grok API key is configured.",
     };
   }
@@ -228,9 +267,15 @@ If relevant, provide code snippets or explanations.`;
       temperature: 0.7
     }, { headers });
 
-    return { text: response.data.choices[0].message.content };
+    return {
+      status: "ok",
+      text: response.data.choices[0].message.content,
+    };
   } catch (error) {
     console.error("Grok Chat Error:", error.response?.data || error.message);
-    return { text: "I encountered an error while processing your request. Please try again." };
+    return {
+      status: "error",
+      text: formatXaiError(error, "The AI assistant could not process this request."),
+    };
   }
 }

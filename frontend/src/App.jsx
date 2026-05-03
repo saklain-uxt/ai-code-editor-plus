@@ -7,7 +7,6 @@ const SignupPage = lazy(() => import("./pages/SignupPage"));
 const EditorPage = lazy(() => import("./pages/EditorPage"));
 const DashboardPage = lazy(() => import("./pages/DashboardPage"));
 const ActivityDetailsPage = lazy(() => import("./pages/ActivityDetailsPage"));
-const AnalyzerPage = lazy(() => import("./pages/AnalyzerPage"));
 
 function AuthPageLoader() {
   return (
@@ -63,38 +62,6 @@ function App() {
           element={
             <ProtectedRoute>
               <ActivityDetailsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/analyzer"
-          element={
-            <ProtectedRoute>
-              <AnalyzerPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/architect"
-          element={
-            <ProtectedRoute>
-              <AnalyzerPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/analyze-repo"
-          element={
-            <ProtectedRoute>
-              <AnalyzerPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/dna-analyzer"
-          element={
-            <ProtectedRoute>
-              <AnalyzerPage />
             </ProtectedRoute>
           }
         />

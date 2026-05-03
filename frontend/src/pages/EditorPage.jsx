@@ -257,7 +257,10 @@ export default function EditorPage() {
         history: chatMessages,
       });
 
-      const aiMessage = { role: "ai", content: response.text };
+      const aiMessage = {
+        role: response.status === "error" || response.status === "unavailable" ? "error" : "ai",
+        content: response.text,
+      };
       setChatMessages((prev) => [...prev, aiMessage]);
     } catch (error) {
       const errorMessage = { role: "error", content: error.message || "Failed to send message." };

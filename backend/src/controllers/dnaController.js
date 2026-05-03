@@ -1,6 +1,80 @@
 import { DnaAnalyzerService } from "../services/dnaAnalyzerService.js";
 import * as githubService from "../services/githubService.js";
-import { analyzeWithGrok, isGrokConfigured } from "../services/grokAnalysisService.js";
+import { analyzeWithGrok } from "../services/grokAnalysisService.js";
+
+function buildAiDiagnostics(analysis) {
+  return analysis.violations.map((violation) => ({
+    severity: violation.severity === "hard" ? "error" : "warning",
+    message: `Architectural Violation: ${violation.rule}. ${violation.detail}`,
+    line: violation.lines?.[0] || 1,
+    column: 1,
+    source: "Architect",
+  }));
+}
+
+function buildAiFallback({ code, framework, analysis, errorMessage = "" }) {
+  const failed = Boolean(errorMessage);
+
+  return {
+    aiEnabled: false,
+    model: null,
+    summary: generateSummary(analysis, framework),
+    mistakes: failed
+      ? `AI reasoning could not be generated for this run because the model request failed: ${errorMessage}`
+      : "AI reasoning is unavailable because XAI_API_KEY is not configured on the backend.",
+    logicBreakdown: failed
+      ? "Structural analysis still completed, but the AI breakdown step did not return a result."
+      : "Add XAI_API_KEY in backend/.env to enable reasoning, fix summaries, and corrected code generation.",
+    fixSummary: failed
+      ? "No AI-generated fix was returned because the model request failed. The original analyzed code is shown in the preview."
+      : "AI auto-fix is currently disabled. The preview is showing the original analyzed code so you can still open it in the editor.",
+    diagnostics: [],
+    fixedCode: code || "",
+  };
+}
+
+function mergeAiDiagnosticsIntoAnalysis(analysis, aiResult) {
+  if (!aiResult?.diagnostics?.length) {
+    return;
+  }
+
+  aiResult.diagnostics.forEach((diagnostic) => {
+    const isDuplicate = analysis.violations.some(
+      (violation) =>
+        violation.rule.includes(diagnostic.message) || diagnostic.message.includes(violation.rule),
+    );
+
+    if (isDuplicate) {
+      return;
+    }
+
+    analysis.violations.push({
+      rule: diagnostic.message,
+      severity: diagnostic.severity === "error" ? "hard" : "soft",
+      detail: diagnostic.message,
+      suggestion: "AI suggested fix available.",
+      lines: [diagnostic.line],
+    });
+
+    analysis.score = Math.max(0, analysis.score - (diagnostic.severity === "error" ? 10 : 5));
+  });
+}
+
+function mapAiResponse(aiResult) {
+  return {
+    aiStatus: {
+      enabled: Boolean(aiResult?.aiEnabled),
+      model: aiResult?.model ?? null,
+    },
+    aiInsights: aiResult
+      ? {
+          mistakes: aiResult.mistakes,
+          logicBreakdown: aiResult.logicBreakdown,
+          fixSummary: aiResult.fixSummary,
+        }
+      : null,
+  };
+}
 
 export async function analyzeRawCode(req, res, next) {
   try {
@@ -25,56 +99,37 @@ export async function analyzeRawCode(req, res, next) {
 
     const analysis = DnaAnalyzerService.validateDna([dna], mergedSchema);
 
-    // 7. Enhance with AI if configured
+    // 7. Enhance with AI or return an explicit fallback message
     let aiResult = null;
-    if (isGrokConfigured()) {
-      try {
-        aiResult = await analyzeWithGrok({
-          code,
-          language: dna.language || language || "javascript",
-          filename: dna.filename,
-          compilerDiagnostics: analysis.violations.map(v => ({
-            severity: v.severity === 'hard' ? 'error' : 'warning',
-            message: `Architectural Violation: ${v.rule}. ${v.detail}`,
-            line: v.lines?.[0] || 1,
-            column: 1,
-            source: "Architect"
-          }))
-        });
+    try {
+      aiResult = await analyzeWithGrok({
+        code,
+        language: dna.language || language || "javascript",
+        filename: dna.filename,
+        compilerDiagnostics: buildAiDiagnostics(analysis),
+      });
 
-        // Merge AI-found violations into the main analysis results
-        if (aiResult && aiResult.diagnostics) {
-          aiResult.diagnostics.forEach(d => {
-            const isDuplicate = analysis.violations.some(v => v.rule.includes(d.message) || d.message.includes(v.rule));
-            if (!isDuplicate) {
-              analysis.violations.push({
-                rule: d.message,
-                severity: d.severity === 'error' ? 'hard' : 'soft',
-                detail: d.message,
-                suggestion: "AI suggested fix available.",
-                lines: [d.line]
-              });
-              // Adjust score
-              analysis.score = Math.max(0, analysis.score - (d.severity === 'error' ? 10 : 5));
-            }
-          });
-        }
-      } catch (err) {
-        console.error("[DNA] AI Analysis failed:", err.message);
-      }
+      mergeAiDiagnosticsIntoAnalysis(analysis, aiResult);
+    } catch (error) {
+      console.error("[DNA] AI Analysis failed:", error.message);
+      aiResult = buildAiFallback({
+        code,
+        framework,
+        analysis,
+        errorMessage: error.message,
+      });
     }
+
+    const { aiStatus, aiInsights } = mapAiResponse(aiResult);
 
     res.json({
       dna,
       framework,
       analysis,
       summary: aiResult?.summary || generateSummary(analysis, framework),
-      aiInsights: aiResult ? {
-        mistakes: aiResult.mistakes,
-        logicBreakdown: aiResult.logicBreakdown,
-        fixSummary: aiResult.fixSummary
-      } : null,
-      fixedCode: aiResult?.fixedCode || code
+      aiStatus,
+      aiInsights,
+      fixedCode: aiResult?.fixedCode || code,
     });
   } catch (error) {
     next(error);
@@ -185,27 +240,32 @@ export async function analyzeGithubRepo(req, res, next) {
     // 6. Validate against schema
     const analysis = DnaAnalyzerService.validateDna(dnaFiles, mergedSchema, allPaths);
 
-    // 7. Enhance with AI (Analyze the first relevant file or provide general feedback)
+    // 7. Enhance with AI (analyze the first selected file) or return an explicit fallback
     let aiResult = null;
-    if (isGrokConfigured() && dnaFiles.length > 0) {
+    const primaryFile = dnaFiles.find((file) => file?.rawCode?.trim()) || dnaFiles[0] || null;
+
+    if (primaryFile) {
       try {
-        const primaryFile = dnaFiles[0];
         aiResult = await analyzeWithGrok({
           code: primaryFile.rawCode || "", // We might need to store rawCode during parsing or fetch it again
           language: primaryFile.language,
           filename: primaryFile.filename,
-          compilerDiagnostics: analysis.violations.map(v => ({
-            severity: v.severity === 'hard' ? 'error' : 'warning',
-            message: `Architectural Violation: ${v.rule}. ${v.detail}`,
-            line: v.lines?.[0] || 1,
-            column: 1,
-            source: "Architect"
-          }))
+          compilerDiagnostics: buildAiDiagnostics(analysis),
         });
+
+        mergeAiDiagnosticsIntoAnalysis(analysis, aiResult);
       } catch (err) {
         console.error("[DNA] Repo AI Analysis failed:", err.message);
+        aiResult = buildAiFallback({
+          code: primaryFile.rawCode || "",
+          framework,
+          analysis,
+          errorMessage: err.message,
+        });
       }
     }
+
+    const { aiStatus, aiInsights } = mapAiResponse(aiResult);
 
     res.json({
       repo: { owner, name: cleanRepoName },
@@ -214,12 +274,9 @@ export async function analyzeGithubRepo(req, res, next) {
       dnaFiles,
       analysis,
       summary: aiResult?.summary || generateSummary(analysis, framework),
-      aiInsights: aiResult ? {
-        mistakes: aiResult.mistakes,
-        logicBreakdown: aiResult.logicBreakdown,
-        fixSummary: aiResult.fixSummary
-      } : null,
-      fixedCode: aiResult?.fixedCode || null
+      aiStatus,
+      aiInsights,
+      fixedCode: aiResult?.fixedCode || primaryFile?.rawCode || null,
     });
   } catch (error) {
     next(error);

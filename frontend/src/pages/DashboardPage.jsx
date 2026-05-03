@@ -292,34 +292,12 @@ export default function DashboardPage() {
                     </div>
                     <span className="text-sm font-semibold text-slate-300">Open Editor</span>
                   </button>
-                  <button onClick={() => navigate('/analyzer')} className="flex flex-col items-center justify-center gap-3 rounded-[2rem] border border-white/5 bg-white/5 p-6 transition-all hover:bg-white/10 hover:border-white/20 group">
-                    <div className="rounded-2xl bg-amber-500/10 p-3 transition-transform group-hover:scale-110">
-                      <ShieldCheck className="h-6 w-6 text-amber-300" />
-                    </div>
-                    <span className="text-sm font-semibold text-slate-300">Analyzer</span>
-                  </button>
                   <button onClick={() => window.location.reload()} className="flex flex-col items-center justify-center gap-3 rounded-[2rem] border border-white/5 bg-white/5 p-6 transition-all hover:bg-white/10 hover:border-white/20 group">
                     <div className="rounded-2xl bg-emerald-500/10 p-3 transition-transform group-hover:scale-110">
                       <Activity className="h-6 w-6 text-emerald-300" />
                     </div>
                     <span className="text-sm font-semibold text-slate-300">Refresh Data</span>
                   </button>
-                  <div className="col-span-2 rounded-[2rem] border border-cyan-400/15 bg-gradient-to-r from-cyan-400/10 via-sky-400/10 to-emerald-400/10 p-5">
-                    <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                      <div>
-                        <p className="text-sm font-semibold text-white">Architecture & Rule Analyzer</p>
-                        <p className="mt-1 text-xs leading-6 text-slate-300">
-                          Paste code, scan a repo, merge custom rule JSON, and push the generated fix into the editor.
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => navigate('/analyzer')}
-                        className="rounded-2xl border border-cyan-300/30 bg-cyan-300/15 px-4 py-3 text-sm font-semibold text-cyan-100 transition hover:bg-cyan-300/20"
-                      >
-                        Open Analyzer
-                      </button>
-                    </div>
-                  </div>
                 </div>
               </div>
             </div>
