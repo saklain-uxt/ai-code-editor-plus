@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { Activity } from "../models/Activity.js";
-import { generateDashboardInsights } from "../services/geminiAnalysisService.js";
+import { generateDashboardInsights } from "../services/grokAnalysisService.js";
 
 export async function getDashboardStats(request, response, next) {
   try {

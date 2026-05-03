@@ -1,6 +1,8 @@
-import { config } from "../config.js";
-import { analyzeWithGemini, isGeminiConfigured } from "./geminiAnalysisService.js";
+import { analyzeWithGrok, isGrokConfigured, chatWithGrok } from "./grokAnalysisService.js";
 import { collectCompilerDiagnostics, getCompilerAvailability } from "./compilerDiagnosticsService.js";
+import { config } from "../config.js";
+
+// ... (rest of the file)
 
 function dedupeDiagnostics(diagnostics) {
   const seen = new Set();
@@ -39,8 +41,8 @@ export async function getEditorStatus() {
 
   return {
     serverAvailable: true,
-    aiConfigured: isGeminiConfigured(),
-    model: isGeminiConfigured() ? config.model : null,
+    aiConfigured: isGrokConfigured(),
+    model: isGrokConfigured() ? config.model : null,
     compilers: summarizeCompilerSupport(compilerAvailability),
   };
 }
@@ -53,7 +55,7 @@ export async function analyzeEditorCode({ code, language, filename }) {
     timeoutMs: config.analysisTimeoutMs,
   });
 
-  const aiResult = await analyzeWithGemini({
+  const aiResult = await analyzeWithGrok({
     code,
     language,
     filename,
@@ -78,4 +80,8 @@ export async function analyzeEditorCode({ code, language, filename }) {
     diagnostics,
     fixedCode: aiResult.fixedCode,
   };
+}
+
+export async function chat({ message, code, language, filename, history }) {
+  return chatWithGrok({ message, code, language, filename, history });
 }

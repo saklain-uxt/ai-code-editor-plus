@@ -4,7 +4,6 @@ import {
   PieChart, Pie, Cell
 } from 'recharts';
 import { 
-  LayoutDashboard, 
   Code2, 
   AlertCircle, 
   CheckCircle2, 
@@ -15,7 +14,8 @@ import {
   TrendingUp,
   Activity,
   LogOut,
-  Loader2
+  Loader2,
+  ShieldCheck
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
@@ -164,7 +164,7 @@ export default function DashboardPage() {
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 mb-10">
               <StatCard title="Total Code Runs" value={data.stats.totalRuns} icon={Activity} color="bg-cyan-500" loading={loading} />
               <StatCard title="Errors Detected" value={data.stats.totalErrors} icon={AlertCircle} color="bg-rose-500" loading={loading} />
-              <StatCard title="AI Analysis" value={data.stats.aiFixes} icon={Sparkles} color="bg-amber-500" loading={loading} />
+              <StatCard title="AI Fixes" value={data.stats.aiFixes} icon={Sparkles} color="bg-purple-500" loading={loading} />
               <StatCard title="Success Rate" value={data.stats.successRate} icon={CheckCircle2} color="bg-emerald-500" loading={loading} />
             </div>
 
@@ -263,32 +263,22 @@ export default function DashboardPage() {
                 </div>
               </div>
 
-              {/* AI Insights */}
+              {/* AI Insights instead of Radar */}
               <div className="rounded-[2.5rem] border border-white/10 bg-slate-950/50 p-8 shadow-xl backdrop-blur-md overflow-hidden relative">
-                <div className="absolute right-[-20px] top-[-20px] h-40 w-40 rounded-full bg-cyan-500/10 blur-[60px]" />
+                <div className="absolute right-[-20px] top-[-20px] h-40 w-40 rounded-full bg-purple-500/10 blur-[60px]" />
                 <div className="flex items-center gap-3 mb-6">
-                  <div className="rounded-xl bg-cyan-500/10 p-2 border border-cyan-500/20">
-                    <Sparkles className="h-5 w-5 text-cyan-300" />
+                  <div className="rounded-xl bg-purple-500/10 p-2 border border-purple-500/20">
+                    <Sparkles className="h-5 w-5 text-purple-300" />
                   </div>
-                  <h3 className="text-xl font-bold text-white">AI Insights</h3>
+                  <h3 className="text-xl font-bold text-white">AI Analysis Insights</h3>
                 </div>
-                <div className="space-y-5">
-                  <div className="rounded-[1.5rem] bg-gradient-to-br from-cyan-500/10 to-emerald-500/10 border border-white/5 p-5">
-                    <p className="text-sm leading-relaxed text-slate-300 italic">
-                      "{data.aiInsights.mainInsight}"
-                    </p>
-                    <div className="mt-4 flex items-center gap-2 text-xs font-bold text-cyan-300 uppercase tracking-widest">
-                      AI Recommendation
+                <div className="space-y-4">
+                  {data.aiInsights.points.map((point, i) => (
+                    <div key={i} className="flex items-start gap-3 p-3 rounded-2xl bg-white/5 border border-white/5">
+                      <div className="mt-1 h-1.5 w-1.5 rounded-full bg-cyan-400 shrink-0" />
+                      <p className="text-xs text-slate-400 leading-relaxed">{point}</p>
                     </div>
-                  </div>
-                  <div className="space-y-3">
-                    {data.aiInsights.points.map((point, i) => (
-                      <div key={i} className="flex items-center gap-3">
-                        <div className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                        <p className="text-sm text-slate-400">{point}</p>
-                      </div>
-                    ))}
-                  </div>
+                  ))}
                 </div>
               </div>
 
@@ -302,12 +292,34 @@ export default function DashboardPage() {
                     </div>
                     <span className="text-sm font-semibold text-slate-300">Open Editor</span>
                   </button>
+                  <button onClick={() => navigate('/analyzer')} className="flex flex-col items-center justify-center gap-3 rounded-[2rem] border border-white/5 bg-white/5 p-6 transition-all hover:bg-white/10 hover:border-white/20 group">
+                    <div className="rounded-2xl bg-amber-500/10 p-3 transition-transform group-hover:scale-110">
+                      <ShieldCheck className="h-6 w-6 text-amber-300" />
+                    </div>
+                    <span className="text-sm font-semibold text-slate-300">Analyzer</span>
+                  </button>
                   <button onClick={() => window.location.reload()} className="flex flex-col items-center justify-center gap-3 rounded-[2rem] border border-white/5 bg-white/5 p-6 transition-all hover:bg-white/10 hover:border-white/20 group">
                     <div className="rounded-2xl bg-emerald-500/10 p-3 transition-transform group-hover:scale-110">
                       <Activity className="h-6 w-6 text-emerald-300" />
                     </div>
                     <span className="text-sm font-semibold text-slate-300">Refresh Data</span>
                   </button>
+                  <div className="col-span-2 rounded-[2rem] border border-cyan-400/15 bg-gradient-to-r from-cyan-400/10 via-sky-400/10 to-emerald-400/10 p-5">
+                    <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                      <div>
+                        <p className="text-sm font-semibold text-white">Architecture & Rule Analyzer</p>
+                        <p className="mt-1 text-xs leading-6 text-slate-300">
+                          Paste code, scan a repo, merge custom rule JSON, and push the generated fix into the editor.
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => navigate('/analyzer')}
+                        className="rounded-2xl border border-cyan-300/30 bg-cyan-300/15 px-4 py-3 text-sm font-semibold text-cyan-100 transition hover:bg-cyan-300/20"
+                      >
+                        Open Analyzer
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>

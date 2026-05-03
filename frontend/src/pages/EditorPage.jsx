@@ -1,8 +1,9 @@
 import Editor from "@monaco-editor/react";
 import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { LayoutDashboard, Upload, FilePlus, AlertCircle, CheckCircle2 } from "lucide-react";
-import { analyzeCode, fetchEditorStatus, runEditorCode } from "../lib/editorApi";
+import { LayoutDashboard, Upload, FilePlus, AlertCircle, CheckCircle2, MessageSquare, Send, Bot, X, Code2, ChevronRight, FileText } from "lucide-react";
+import { analyzeCode, fetchEditorStatus, runEditorCode, chatWithAI } from "../lib/editorApi";
+import { loadGithubRepo, getGithubFile } from "../lib/githubApi";
 import { useAuthStore } from "../store/authStore";
 import { useEditorStore } from "../store/editorStore";
 
@@ -158,6 +159,126 @@ export default function EditorPage() {
   const monacoRef = useRef(null);
   const requestIdRef = useRef(0);
   const [isGeneratingFix, setIsGeneratingFix] = useState(false);
+  const [showMobileWarning, setShowMobileWarning] = useState(false);
+
+  const [githubUrl, setGithubUrl] = useState("");
+  const [isRepoLoading, setIsRepoLoading] = useState(false);
+  
+  const { 
+    githubRepo, 
+    githubFiles, 
+    setGithubRepo, 
+    setGithubFiles 
+  } = useEditorStore();
+
+  const handleLoadRepo = async (e) => {
+    e.preventDefault();
+    if (!githubUrl.trim() || isRepoLoading) return;
+
+    setIsRepoLoading(true);
+    setActionMessage("Fetching repository structure from GitHub...");
+    try {
+      const data = await loadGithubRepo(githubUrl);
+      setGithubRepo({ owner: data.owner, repo: data.repo });
+      setGithubFiles(data.files);
+      setActionMessage(`Successfully loaded ${data.files.length} files from ${data.owner}/${data.repo}.`);
+    } catch (error) {
+      setActionMessage(`GitHub Error: ${error.message}`);
+    } finally {
+      setIsRepoLoading(false);
+    }
+  };
+
+  const handleFileSelect = async (path) => {
+    if (!githubRepo) return;
+    
+    setActionMessage(`Loading ${path}...`);
+    try {
+      const { content } = await getGithubFile({
+        owner: githubRepo.owner,
+        repo: githubRepo.repo,
+        path
+      });
+      
+      // Determine language from extension
+      const ext = path.split(".").pop().toLowerCase();
+      const langMap = {
+        js: "javascript",
+        ts: "typescript",
+        java: "java",
+        py: "python",
+        cpp: "cpp",
+        c: "c",
+      };
+      
+      if (langMap[ext]) {
+        setLanguage(langMap[ext]);
+      }
+      
+      // We need to set the code and update the store
+      // But we also need to change the filename
+      useEditorStore.setState({ filename: path.split("/").pop() });
+      setCode(content);
+      setActionMessage(`Successfully loaded ${path}.`);
+    } catch (error) {
+      setActionMessage(`Error loading file: ${error.message}`);
+    }
+  };
+
+  const [isChatOpen, setIsChatOpen] = useState(false);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [chatInput, setChatInput] = useState("");
+  const [isSendingChat, setIsSendingChat] = useState(false);
+  const chatEndRef = useRef(null);
+
+  const scrollToBottom = () => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [chatMessages]);
+
+  const handleChatSubmit = async (e) => {
+    e.preventDefault();
+    if (!chatInput.trim() || isSendingChat) return;
+
+    const userMessage = { role: "user", content: chatInput };
+    setChatMessages((prev) => [...prev, userMessage]);
+    setChatInput("");
+    setIsSendingChat(true);
+
+    try {
+      const response = await chatWithAI({
+        message: chatInput,
+        code,
+        language,
+        filename,
+        history: chatMessages,
+      });
+
+      const aiMessage = { role: "ai", content: response.text };
+      setChatMessages((prev) => [...prev, aiMessage]);
+    } catch (error) {
+      const errorMessage = { role: "error", content: error.message || "Failed to send message." };
+      setChatMessages((prev) => [...prev, errorMessage]);
+    } finally {
+      setIsSendingChat(false);
+    }
+  };
+
+  useEffect(() => {
+    // Show warning only once per session if on mobile
+    const hasSeenWarning = sessionStorage.getItem("hasSeenMobileWarning");
+    if (window.innerWidth < 1024 && !hasSeenWarning) {
+      setShowMobileWarning(true);
+    }
+  }, []);
+
+  const closeMobileWarning = () => {
+    setShowMobileWarning(false);
+    sessionStorage.setItem("hasSeenMobileWarning", "true");
+  };
 
   function handleLogout() {
     logout();
@@ -236,82 +357,16 @@ export default function EditorPage() {
       startTransition(() => {
         clearAiAnalysis();
         setAnalysisStatus("idle");
-        setActionMessage("Type code to start live backend analysis.");
+        setActionMessage("Type code and click 'Generate Fix' to start AI analysis.");
       });
       return undefined;
     }
-
-    const controller = new AbortController();
-
-    startTransition(() => {
-      setAnalysisStatus("queued");
-      setActionMessage("Waiting for you to pause typing before refreshing backend diagnostics.");
-    });
-
-    const timer = window.setTimeout(async () => {
-      const requestId = ++requestIdRef.current;
-
-      startTransition(() => {
-        setAnalysisStatus("analyzing");
-        setActionMessage("Running live backend analysis...");
-      });
-
-      try {
-        const result = await analyzeCode({
-          code,
-          language,
-          filename,
-          signal: controller.signal,
-        });
-
-        if (controller.signal.aborted || requestId !== requestIdRef.current) {
-          return;
-        }
-
-        startTransition(() => {
-          setAiAnalysis({
-            diagnostics: normalizeAiDiagnostics(result.diagnostics),
-            summary: result.summary,
-            fixSummary: result.fixSummary,
-            fixedCode: result.fixedCode,
-          });
-        });
-      } catch (error) {
-        if (error.name === "AbortError" || controller.signal.aborted || requestId !== requestIdRef.current) {
-          return;
-        }
-
-        startTransition(() => {
-          if (error.code === "OPENAI_NOT_CONFIGURED") {
-            setRuntimeStatus({
-              serverAvailable: true,
-              aiConfigured: false,
-              model: null,
-              compilers: compilerSupport,
-            });
-          }
-
-          setAnalysisError(error.message ?? "Live analysis failed.");
-        });
-      }
-    }, 900);
-
-    return () => {
-      controller.abort();
-      window.clearTimeout(timer);
-    };
   }, [
     backendAvailable,
     clearAiAnalysis,
     code,
-    compilerSupport,
-    filename,
-    language,
     setActionMessage,
-    setAiAnalysis,
-    setAnalysisError,
     setAnalysisStatus,
-    setRuntimeStatus,
   ]);
 
   function handleEditorMount(editor, monaco) {
@@ -321,6 +376,7 @@ export default function EditorPage() {
   }
 
   async function handleGenerateClick() {
+    console.log("handleGenerateClick called", { backendAvailable, aiConfigured, analysisStatus });
     if (!backendAvailable) {
       setAnalysisStatus("configuration-needed");
       setActionMessage("Start the backend server first so the editor can analyze code.");
@@ -393,6 +449,7 @@ export default function EditorPage() {
   }
 
   async function handleRunClick() {
+    console.log("handleRunClick called", { backendAvailable });
     if (!backendAvailable) {
       setAnalysisStatus("configuration-needed");
       setActionMessage("Start the backend server first so the editor can run code.");
@@ -428,7 +485,8 @@ export default function EditorPage() {
 
 
   return (
-    <main className="relative min-h-screen overflow-y-auto bg-[#050b16] text-white">
+    <>
+    <main className="flex h-screen flex-col overflow-hidden bg-[#050b16] text-slate-200 selection:bg-cyan-500/30">
       <div className="pointer-events-none absolute inset-0">
         <div className="absolute left-[-10%] top-[-10%] h-80 w-80 rounded-full bg-cyan-400/15 blur-3xl sm:h-[28rem] sm:w-[28rem]" />
         <div className="absolute bottom-[-16%] right-[-8%] h-80 w-80 rounded-full bg-emerald-400/12 blur-3xl sm:h-[30rem] sm:w-[30rem]" />
@@ -436,8 +494,8 @@ export default function EditorPage() {
         <div className="absolute inset-0 opacity-30 [background-image:linear-gradient(rgba(148,163,184,0.06)_1px,transparent_1px),linear-gradient(90deg,rgba(148,163,184,0.06)_1px,transparent_1px)] [background-size:96px_96px]" />
       </div>
 
-      <div className="relative mx-auto flex min-h-screen max-w-[1600px] flex-col px-4 py-4 sm:px-6 lg:px-8">
-        <header className="rounded-[2rem] border border-white/10 bg-slate-950/70 px-5 py-4 shadow-[0_25px_70px_rgba(2,6,23,0.4)] backdrop-blur-xl sm:px-6">
+      <header className="sticky top-0 z-50 border-b border-white/5 bg-slate-950/50 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-[1600px] flex-col gap-4 px-4 py-4 sm:px-6 xl:flex-row xl:items-center xl:justify-between lg:px-8">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
             <div className="flex items-start gap-4">
               <img src="/logo.png" alt="AI Code Editor Plus" className="h-14 w-14 rounded-3xl shadow-lg shadow-cyan-950/30" />
@@ -486,6 +544,24 @@ export default function EditorPage() {
 
               <button
                 type="button"
+                onClick={() => {
+                  const element = document.getElementById("github-section");
+                  if (element) {
+                    element.scrollIntoView({ behavior: "smooth" });
+                    element.classList.add("ring-2", "ring-cyan-400", "ring-offset-4", "ring-offset-slate-950");
+                    setTimeout(() => element.classList.remove("ring-2", "ring-cyan-400", "ring-offset-4", "ring-offset-slate-950"), 2000);
+                  } else {
+                    setActionMessage("The GitHub section is in the sidebar on the left.");
+                  }
+                }}
+                className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm font-semibold text-slate-100 transition hover:bg-white/10"
+              >
+                <Code2 className="h-4 w-4 text-cyan-400" />
+                Import Repo
+              </button>
+
+              <button
+                type="button"
                 onClick={handleLogout}
                 className="rounded-2xl border border-rose-400/20 bg-rose-400/10 px-4 py-3 text-sm font-semibold text-rose-200 transition hover:bg-rose-400/15"
               >
@@ -494,41 +570,13 @@ export default function EditorPage() {
 
             </div>
           </div>
-        </header>
-
-        <div className="mt-4 grid gap-4 lg:hidden">
-          <section className="rounded-[2rem] border border-white/10 bg-slate-950/70 p-6 shadow-[0_25px_70px_rgba(2,6,23,0.4)] backdrop-blur-xl">
-            <PanelLabel>Mobile fallback</PanelLabel>
-            <h2 className="mt-4 font-['Space_Grotesk'] text-3xl font-bold text-white">Editor preview is desktop-first.</h2>
-            <p className="mt-3 text-sm leading-6 text-slate-300">
-              Fixora is a strong fit for this project, but mobile browsers are not an official target. The route still
-              stays useful on phones by showing the active file, diagnostics state, and AI status instead of forcing a
-              broken editor.
-            </p>
-
-            <div className="mt-6 grid gap-4 sm:grid-cols-3">
-              <WorkspaceStat label="Errors detected" value={String(errorCount)} accent="text-rose-300" />
-              <WorkspaceStat label="Warnings detected" value={String(warningCount)} accent="text-amber-300" />
-              <WorkspaceStat label="Active language" value={language.toUpperCase()} accent="text-cyan-300" />
-            </div>
-
-
-            <div className="mt-6 rounded-[1.75rem] border border-white/10 bg-[#020817] p-4">
-              <div className="flex items-center justify-between gap-3">
-                <p className="font-['Space_Grotesk'] text-lg font-semibold text-white">{filename}</p>
-                <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-semibold uppercase tracking-[0.22em] text-slate-300">
-                  Preview
-                </span>
-              </div>
-              <pre className="mt-4 overflow-x-auto rounded-2xl bg-slate-950/70 p-4 text-xs leading-6 text-slate-300">
-                <code>{previewLines}</code>
-              </pre>
-            </div>
-          </section>
         </div>
+      </header>
 
-        <div className="mt-4 hidden flex-1 gap-4 lg:grid lg:grid-cols-[280px_minmax(0,1fr)_360px]">
-          <aside className="rounded-[2rem] border border-white/10 bg-slate-950/70 p-5 shadow-[0_25px_70px_rgba(2,6,23,0.4)] backdrop-blur-xl">
+
+
+        <div className={`mt-4 flex-1 gap-4 grid grid-cols-1 overflow-y-auto px-4 pb-4 lg:grid lg:overflow-hidden lg:px-6 lg:pb-6 transition-all duration-500 ease-in-out ${isChatOpen ? 'lg:grid-cols-[280px_minmax(0,1fr)_320px_350px]' : 'lg:grid-cols-[280px_minmax(0,1fr)_360px]'}`}>
+          <aside className="rounded-[2rem] border border-white/10 bg-slate-950/70 p-5 shadow-[0_25px_70px_rgba(2,6,23,0.4)] backdrop-blur-xl lg:overflow-y-auto custom-scrollbar">
             <PanelLabel>Workspace controls</PanelLabel>
 
             <div className="mt-5 rounded-[1.75rem] border border-white/10 bg-white/5 p-4">
@@ -611,6 +659,49 @@ export default function EditorPage() {
               </button>
             </div>
 
+            <div id="github-section" className="mt-5 rounded-[1.75rem] border border-white/10 bg-white/5 p-4 transition-all duration-500">
+              <div className="flex items-center gap-2 text-sm font-semibold text-white mb-4">
+                <Code2 className="h-4 w-4 text-cyan-400" />
+                <span>GitHub Repository</span>
+              </div>
+              
+              <form onSubmit={handleLoadRepo} className="space-y-3">
+                <input
+                  type="text"
+                  value={githubUrl}
+                  onChange={(e) => setGithubUrl(e.target.value)}
+                  placeholder="https://github.com/owner/repo"
+                  className="w-full rounded-2xl border border-white/10 bg-slate-950/80 px-4 py-3 text-xs text-white outline-none transition focus:border-cyan-300/70"
+                />
+                <button
+                  type="submit"
+                  disabled={isRepoLoading || !githubUrl.trim()}
+                  className="w-full rounded-2xl bg-white/10 px-4 py-3 text-xs font-bold text-white transition hover:bg-white/15 disabled:opacity-50"
+                >
+                  {isRepoLoading ? "Loading Repo..." : "Load Repository"}
+                </button>
+              </form>
+
+              {githubFiles.length > 0 && (
+                <div className="mt-6 border-t border-white/5 pt-4">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-3">File Explorer ({githubRepo?.repo})</p>
+                  <div className="max-h-[300px] overflow-y-auto custom-scrollbar space-y-1 pr-1">
+                    {githubFiles.map((path) => (
+                      <button
+                        key={path}
+                        onClick={() => handleFileSelect(path)}
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs text-slate-300 transition hover:bg-white/5 hover:text-white group"
+                      >
+                        <FileText className="h-3.5 w-3.5 text-slate-500 group-hover:text-cyan-400" />
+                        <span className="truncate flex-1">{path}</span>
+                        <ChevronRight className="h-3 w-3 text-slate-600 opacity-0 group-hover:opacity-100" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="mt-5 grid gap-4">
               <WorkspaceStat label="Problems in file" value={String(diagnostics.length)} accent="text-cyan-300" />
               <WorkspaceStat label="Errors" value={String(errorCount)} accent="text-rose-300" />
@@ -619,7 +710,7 @@ export default function EditorPage() {
 
           </aside>
 
-          <section className="rounded-[2rem] border border-white/10 bg-slate-950/75 p-4 shadow-[0_25px_70px_rgba(2,6,23,0.42)] backdrop-blur-xl">
+          <section className="flex flex-col rounded-[2rem] border border-white/10 bg-slate-950/75 p-4 shadow-[0_25px_70px_rgba(2,6,23,0.42)] backdrop-blur-xl lg:overflow-y-auto custom-scrollbar">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-[1.5rem] border border-white/10 bg-white/5 px-4 py-3">
               <div>
                 <p className="font-['Space_Grotesk'] text-lg font-semibold text-white">{filename}</p>
@@ -630,7 +721,7 @@ export default function EditorPage() {
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => setActionMessage("Live backend analysis is already active. The Generate Fix button applies the latest corrected code when AI is configured.")}
+                  onClick={() => setActionMessage("AI analysis is manual. Click 'Generate Fix' to refresh diagnostics and get suggestions.")}
                   className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-slate-200 transition hover:bg-white/10"
                 >
                   Live mode
@@ -650,9 +741,9 @@ export default function EditorPage() {
               </div>
             </div>
 
-            <div className="mt-4 overflow-hidden rounded-[1.75rem] border border-white/10 bg-[#020817]">
+            <div className="mt-4 rounded-[1.75rem] border border-white/10 bg-[#020817]">
               <Editor
-                height="calc(100vh - 255px)"
+                height="600px"
                 language={language}
                 theme={theme}
                 value={code}
@@ -669,10 +760,16 @@ export default function EditorPage() {
                   minimap: { enabled: false },
                   padding: { top: 18 },
                   roundedSelection: true,
-                  scrollBeyondLastLine: false,
+                  scrollBeyondLastLine: true,
                   smoothScrolling: true,
                   tabSize: 2,
                   wordWrap: "on",
+                  scrollbar: {
+                    vertical: "visible",
+                    horizontal: "visible",
+                    verticalScrollbarSize: 10,
+                    horizontalScrollbarSize: 10,
+                  },
                 }}
               />
             </div>
@@ -694,7 +791,7 @@ export default function EditorPage() {
                     <h4 className="text-xs font-bold text-cyan-300 uppercase tracking-widest mb-2">Overview</h4>
                     <p className="text-sm leading-relaxed text-slate-300">{analysisSummary}</p>
                   </div>
-                  
+
                   {analysisMistakes && (
                     <div>
                       <h4 className="text-xs font-bold text-rose-300 uppercase tracking-widest mb-2">Mistakes Identified</h4>
@@ -718,7 +815,7 @@ export default function EditorPage() {
             </div>
           </section>
 
-          <aside className="rounded-[2rem] border border-white/10 bg-slate-950/70 p-5 shadow-[0_25px_70px_rgba(2,6,23,0.4)] backdrop-blur-xl">
+          <aside className="rounded-[2rem] border border-white/10 bg-slate-950/70 p-5 shadow-[0_25px_70px_rgba(2,6,23,0.4)] backdrop-blur-xl lg:overflow-y-auto custom-scrollbar">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <PanelLabel>Live diagnostics</PanelLabel>
@@ -801,8 +898,133 @@ export default function EditorPage() {
               )}
             </div>
           </aside>
+
+          {isChatOpen && (
+            <aside className="flex flex-col rounded-[2rem] border border-white/10 bg-slate-950/70 shadow-[0_25px_70px_rgba(2,6,23,0.4)] backdrop-blur-xl animate-in slide-in-from-right duration-500 overflow-hidden lg:overflow-y-auto custom-scrollbar">
+              <div className="flex items-center justify-between border-b border-white/5 p-5">
+                <div className="flex items-center gap-3">
+                  <div className="rounded-xl bg-cyan-500/10 p-2">
+                    <Bot className="h-5 w-5 text-cyan-400" />
+                  </div>
+                  <h2 className="font-['Space_Grotesk'] text-xl font-bold text-white">AI Assistant</h2>
+                </div>
+                <button
+                  onClick={() => setIsChatOpen(false)}
+                  className="rounded-xl p-2 text-slate-400 transition hover:bg-white/5 hover:text-white"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-5 space-y-4 custom-scrollbar">
+                {chatMessages.length === 0 ? (
+                  <div className="flex h-full flex-col items-center justify-center text-center">
+                    <div className="mb-4 rounded-3xl bg-slate-900/50 p-6 border border-white/5">
+                      <MessageSquare className="h-10 w-10 text-slate-500" />
+                    </div>
+                    <p className="text-sm font-medium text-slate-300 px-6 leading-relaxed">
+                      Ask me anything about your code! I can explain logic, find bugs, or suggest optimizations.
+                    </p>
+                  </div>
+                ) : (
+                  chatMessages.map((msg, idx) => (
+                    <div
+                      key={idx}
+                      className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+                    >
+                      <div
+                        className={`max-w-[90%] rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-lg ${
+                          msg.role === "user"
+                            ? "bg-cyan-500 text-slate-950 font-medium"
+                            : msg.role === "error"
+                            ? "bg-rose-500/10 border border-rose-500/20 text-rose-300"
+                            : "bg-white/5 border border-white/10 text-slate-200"
+                        }`}
+                      >
+                        {msg.content}
+                      </div>
+                    </div>
+                  ))
+                )}
+                {isSendingChat && (
+                  <div className="flex justify-start">
+                    <div className="flex items-center gap-2 rounded-2xl bg-white/5 border border-white/10 px-4 py-3">
+                      <div className="flex gap-1">
+                        <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-400" />
+                        <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-400 [animation-delay:0.2s]" />
+                        <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-400 [animation-delay:0.4s]" />
+                      </div>
+                    </div>
+                  </div>
+                )}
+                <div ref={chatEndRef} />
+              </div>
+
+              <form onSubmit={handleChatSubmit} className="border-t border-white/5 p-4 bg-slate-900/30">
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    placeholder="Ask a question..."
+                    className="w-full rounded-2xl border border-white/10 bg-slate-950/80 px-4 py-3.5 pr-12 text-sm text-white outline-none transition focus:border-cyan-300/70"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!chatInput.trim() || isSendingChat}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-xl bg-cyan-500 p-2 text-slate-950 transition hover:scale-105 active:scale-95 disabled:opacity-50 disabled:grayscale"
+                  >
+                    <Send className="h-4 w-4" />
+                  </button>
+                </div>
+              </form>
+            </aside>
+          )}
+        </div>
+
+    </main>
+
+    {/* Floating AI Logo Button */}
+    <button
+      onClick={() => setIsChatOpen(!isChatOpen)}
+      className={`fixed bottom-8 right-8 z-[100] flex items-center gap-3 rounded-full bg-slate-950/80 p-2 pr-6 border border-cyan-400/30 shadow-[0_20px_50px_rgba(34,211,238,0.3)] backdrop-blur-xl transition-all duration-300 hover:scale-105 active:scale-95 ${isChatOpen ? 'scale-0 opacity-0' : 'scale-100 opacity-100'}`}
+    >
+      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-tr from-cyan-400 via-sky-400 to-emerald-400 p-0.5">
+        <div className="flex h-full w-full items-center justify-center rounded-full bg-slate-950 overflow-hidden">
+          <img src="/logo.png" alt="AI" className="h-8 w-8 object-contain" />
         </div>
       </div>
-    </main>
+      <span className="font-['Space_Grotesk'] text-sm font-bold tracking-wider text-cyan-200">ASK AI Assistant</span>
+    </button>
+
+      {/* Mobile Warning Modal */}
+      {showMobileWarning && (
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-950/80 p-6 backdrop-blur-md animate-in fade-in duration-300">
+          <div className="relative w-full max-w-md overflow-hidden rounded-[2.5rem] border border-white/10 bg-slate-900 p-8 shadow-2xl animate-in zoom-in-95 duration-300">
+            {/* Background Glow */}
+            <div className="absolute -top-24 -left-24 h-48 w-48 rounded-full bg-cyan-500/20 blur-3xl" />
+            <div className="absolute -bottom-24 -right-24 h-48 w-48 rounded-full bg-emerald-500/20 blur-3xl" />
+            
+            <div className="relative flex flex-col items-center text-center">
+              <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-3xl bg-cyan-500/10 border border-cyan-500/20 shadow-inner">
+                <AlertCircle className="h-10 w-10 text-cyan-400" />
+              </div>
+              
+              <h2 className="mb-3 font-['Space_Grotesk'] text-2xl font-bold text-white">Desktop Recommended</h2>
+              <p className="mb-8 text-base leading-relaxed text-slate-300">
+                Fixora's advanced code studio is optimized for large screens. While you can view diagnostics here, for the best coding experience and full AI features, please use a desktop browser.
+              </p>
+              
+              <button
+                onClick={closeMobileWarning}
+                className="w-full rounded-2xl bg-gradient-to-r from-cyan-400 to-sky-500 py-4 text-sm font-bold text-slate-950 shadow-lg shadow-cyan-500/25 transition hover:brightness-110 active:scale-[0.98]"
+              >
+                Got it, let's proceed
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

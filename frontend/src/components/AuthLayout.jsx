@@ -34,6 +34,7 @@ export default function AuthLayout({
   footerLinkTo,
 }) {
   return (
+    <>
     <main className="relative isolate min-h-screen overflow-hidden bg-[#07111f] text-white">
       <div className="pointer-events-none absolute inset-0">
         <div className="absolute left-[-10%] top-[-8%] h-72 w-72 rounded-full bg-cyan-400/20 blur-3xl sm:h-96 sm:w-96" />
@@ -162,5 +163,13 @@ export default function AuthLayout({
         </div>
       </div>
     </main>
+
+    {/* Floating AI Logo (Step 1) */}
+    <div className="fixed bottom-8 right-8 z-[9999] flex h-16 w-16 items-center justify-center rounded-[2rem] bg-slate-950 p-0.5 shadow-[0_20px_50px_rgba(34,211,238,0.3)] border border-cyan-400/30 backdrop-blur-xl">
+      <div className="flex h-full w-full items-center justify-center rounded-[1.95rem] overflow-hidden">
+        <img src="/logo.png" alt="AI Logo" className="h-10 w-10 object-contain" />
+      </div>
+    </div>
+    </>
   );
 }

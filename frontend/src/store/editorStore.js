@@ -93,6 +93,22 @@ int main() {
 
 const initialLanguage = "typescript";
 const initialTemplate = editorTemplates[initialLanguage];
+const filenameLanguagePairs = [
+  [".tsx", "typescript"],
+  [".ts", "typescript"],
+  [".jsx", "javascript"],
+  [".js", "javascript"],
+  [".java", "java"],
+  [".py", "python"],
+  [".cpp", "cpp"],
+  [".c", "c"],
+];
+
+function resolveLanguageFromFilename(filename = "") {
+  const lowerFilename = filename.toLowerCase();
+  const match = filenameLanguagePairs.find(([extension]) => lowerFilename.endsWith(extension));
+  return match ? match[1] : null;
+}
 
 export const useEditorStore = create((set, get) => ({
   language: initialLanguage,
@@ -115,6 +131,11 @@ export const useEditorStore = create((set, get) => ({
   compilerSupport: {},
   executionOutput: "",
   isExecuting: false,
+  githubRepo: null, // { owner, repo }
+  githubFiles: [], // array of file paths
+  
+  setGithubRepo: (repo) => set({ githubRepo: repo }),
+  setGithubFiles: (files) => set({ githubFiles: files }),
   // NEW: Store code for each language separately
   languageFiles: {
     typescript: editorTemplates.typescript.code,
@@ -215,6 +236,33 @@ export const useEditorStore = create((set, get) => ({
       analysisStatus: "error",
       actionMessage: message,
     }),
+  loadWorkspaceFile: ({ code, filename, language, summary, fixSummary }) =>
+    set((state) => {
+      const resolvedLanguage = language || resolveLanguageFromFilename(filename) || state.language || initialLanguage;
+      const normalizedCode = code ?? "";
+      const nextFilename = filename || editorTemplates[resolvedLanguage]?.filename || state.filename;
+
+      return {
+        language: resolvedLanguage,
+        filename: nextFilename,
+        code: normalizedCode,
+        languageFiles: {
+          ...state.languageFiles,
+          [resolvedLanguage]: normalizedCode,
+        },
+        nativeDiagnostics: [],
+        aiDiagnostics: [],
+        executionOutput: "",
+        analysisStatus: state.backendAvailable ? (state.aiConfigured ? "ready" : "backend-only") : state.analysisStatus,
+        analysisSummary: summary || "Loaded a fixed file from the architecture analyzer.",
+        analysisMistakes: "",
+        logicBreakdown: "",
+        rawCompilerOutput: "",
+        fixSummary: fixSummary || "Analyzer-provided fix is ready in the editor.",
+        suggestedFix: normalizedCode,
+        actionMessage: `Loaded ${nextFilename} from the architecture analyzer.`,
+      };
+    }),
   applySuggestedFix: () =>
     set((state) =>
       state.suggestedFix && state.suggestedFix !== state.code
@@ -229,4 +277,3 @@ export const useEditorStore = create((set, get) => ({
   setExecutionOutput: (output) => set({ executionOutput: output }),
   setIsExecuting: (isExecuting) => set({ isExecuting }),
 }));
-

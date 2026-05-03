@@ -7,6 +7,7 @@ const SignupPage = lazy(() => import("./pages/SignupPage"));
 const EditorPage = lazy(() => import("./pages/EditorPage"));
 const DashboardPage = lazy(() => import("./pages/DashboardPage"));
 const ActivityDetailsPage = lazy(() => import("./pages/ActivityDetailsPage"));
+const AnalyzerPage = lazy(() => import("./pages/AnalyzerPage"));
 
 function AuthPageLoader() {
   return (
@@ -33,6 +34,7 @@ function GuestRoute({ children }) {
   if (token) return <Navigate to="/editor" replace />;
   return children;
 }
+
 
 function App() {
   const restoreSession = useAuthStore((state) => state.restoreSession);
@@ -61,6 +63,38 @@ function App() {
           element={
             <ProtectedRoute>
               <ActivityDetailsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/analyzer"
+          element={
+            <ProtectedRoute>
+              <AnalyzerPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/architect"
+          element={
+            <ProtectedRoute>
+              <AnalyzerPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/analyze-repo"
+          element={
+            <ProtectedRoute>
+              <AnalyzerPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/dna-analyzer"
+          element={
+            <ProtectedRoute>
+              <AnalyzerPage />
             </ProtectedRoute>
           }
         />

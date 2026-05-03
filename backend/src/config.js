@@ -11,9 +11,9 @@ dotenv.config({ path: path.join(__dirname, "../.env") });
 
 export const config = {
   port: Number(process.env.PORT ?? process.env.API_PORT ?? 8787),
-  model: process.env.GEMINI_MODEL ?? "gemini-2.5-flash",
+  model: process.env.XAI_MODEL ?? "grok-2-latest",
   analysisTimeoutMs: Number(process.env.ANALYSIS_TIMEOUT_MS ?? 12000),
-  geminiApiKey: process.env.GEMINI_API_KEY ?? "",
+  xaiApiKey: process.env.XAI_API_KEY ?? "",
   mongoUri: process.env.MONGO_URI ?? "",
   jwtSecret: process.env.JWT_SECRET ?? "change_this_secret_in_production",
 };

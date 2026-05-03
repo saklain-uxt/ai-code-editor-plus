@@ -70,3 +70,14 @@ export async function fetchLeaderboard(signal) {
 
   return readResponse(response);
 }
+
+export async function chatWithAI({ message, code, language, filename, history, signal }) {
+  const response = await fetch("/api/editor/chat", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ message, code, language, filename, history }),
+    signal,
+  });
+
+  return readResponse(response);
+}

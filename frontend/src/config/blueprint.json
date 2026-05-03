@@ -1,0 +1,9 @@
+{
+  "structure": {
+    "requiredFolders": [],
+    "requiredFiles": []
+  },
+  "rules": {
+    "maxFunctionLines": 25
+  }
+}

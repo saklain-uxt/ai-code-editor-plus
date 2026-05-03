@@ -1,7 +1,26 @@
 import { supportedLanguages } from "../config.js";
-import { analyzeEditorCode, getEditorStatus } from "../services/analysisService.js";
+import { analyzeEditorCode, getEditorStatus, chat as chatService } from "../services/analysisService.js";
 import { executeCode } from "../services/codeExecutionService.js";
 import { Activity } from "../models/Activity.js";
+
+export async function chat(request, response, next) {
+  try {
+    const { message, code, language, filename, history } = request.body ?? {};
+
+    if (typeof message !== "string" || !message.trim()) {
+      const error = new Error("A non-empty message is required.");
+      error.statusCode = 400;
+      error.code = "INVALID_MESSAGE";
+      throw error;
+    }
+
+    const result = await chatService({ message, code, language, filename, history });
+
+    response.json(result);
+  } catch (error) {
+    next(error);
+  }
+}
 
 export async function getStatus(_request, response, next) {
   try {
@@ -106,3 +125,4 @@ export async function runCode(request, response, next) {
     next(error);
   }
 }
+

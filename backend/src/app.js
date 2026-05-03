@@ -9,6 +9,8 @@ import compression from "compression";
 import authRoutes from "./routes/authRoutes.js";
 import editorRoutes from "./routes/editorRoutes.js";
 import dashboardRoutes from "./routes/dashboardRoutes.js";
+import githubRoutes from "./routes/githubRoutes.js";
+import dnaRoutes from "./routes/dnaRoutes.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -43,6 +45,8 @@ export function createApp() {
   app.use("/api/auth", authRoutes);
   app.use("/api/editor", editorRoutes);
   app.use("/api/dashboard", dashboardRoutes);
+  app.use("/api/github", githubRoutes);
+  app.use("/api/dna", dnaRoutes);
 
   // Serve static files from the frontend/dist directory
   const frontendPath = path.join(__dirname, "../../frontend/dist");

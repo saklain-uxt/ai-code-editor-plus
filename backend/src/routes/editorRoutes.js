@@ -1,5 +1,5 @@
 import express from "express";
-import { analyze, getStatus, runCode } from "../controllers/editorController.js";
+import { analyze, getStatus, runCode, chat } from "../controllers/editorController.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 
 const router = express.Router();
@@ -8,5 +8,6 @@ const router = express.Router();
 router.get("/status", requireAuth, getStatus);
 router.post("/analyze", requireAuth, analyze);
 router.post("/run", requireAuth, runCode);
+router.post("/chat", requireAuth, chat);
 
 export default router;
